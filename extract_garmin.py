@@ -262,8 +262,24 @@ def main():
         )
 
         for act in extraer_actividades(client, fecha):
+            path = f"garmin/activities/{fecha.isoformat()}_{act['id']}.json"
+            # BUG corregido: antes se escribía "act" tal cual, pisando sin
+            # querer cualquier campo que la webapp hubiera anotado a mano
+            # sobre una sincronización anterior de esa misma actividad (el
+            # más importante: el RPE/esfuerzo percibido). Como este script
+            # vuelve a sincronizar "hoy" en cada ejecución (varias veces al
+            # día ahora), sin este merge cualquier RPE anotado se perdía en
+            # cuanto corría el siguiente sync, aunque fuera el mismo día.
+            # Al conservar explícitamente estos campos del archivo existente
+            # (si lo hay), un RPE o notas ya guardados sobreviven a futuros
+            # re-syncs de Garmin.
+            existente, _ = repo.read_json(path)
+            if existente:
+                for campo in ("rpe", "notas"):
+                    if existente.get(campo) is not None:
+                        act[campo] = existente[campo]
             repo.write_json(
-                f"garmin/activities/{fecha.isoformat()}_{act['id']}.json",
+                path,
                 act,
                 f"Sync actividad {act['id']} ({fecha.isoformat()})",
             )

@@ -1,0 +1,56 @@
+name: Sincronización Garmin
+
+on:
+  schedule:
+    # 5 veces al día (horas UTC): 06, 10, 14, 18, 22 -> en Canarias eso es
+    # 06/10/14/18/22 en invierno (UTC+0) y 07/11/15/19/23 en verano (UTC+1).
+    # Antes era solo una vez al día; con esto el histórico de bienestar y
+    # actividades se queda como mucho unas horas desfasado en vez de un día
+    # entero, sin tener que esperar al sync manual.
+    - cron: "0 6 * * *"
+    - cron: "0 10 * * *"
+    - cron: "0 14 * * *"
+    - cron: "0 18 * * *"
+    - cron: "0 22 * * *"
+  workflow_dispatch: {}    # botón "Run workflow" manual, y lo que dispara /api/garmin-sync
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Ejecutar extracción de Garmin
+        env:
+          GARMIN_EMAIL: ${{ secrets.GARMIN_EMAIL }}
+          GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
+          DATA_REPO: ${{ secrets.DATA_REPO }}
+          DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+        run: python extract_garmin.py
+
+      # ---------- Keepalive ----------
+      # GitHub desactiva automáticamente cualquier workflow con cron si el
+      # REPO (no el workflow) no tiene actividad real -commits/push- durante
+      # 60 días. Como este repo solo ejecuta un script y escribe en
+      # bluepulse-data (otro repo), a ojos de GitHub nunca tiene actividad
+      # propia y acaba desactivándose aunque corra todos los días. Este
+      # paso hace un commit trivial (fecha/hora de la última ejecución) al
+      # propio repo garmin-sync en cada ejecución, lo que cuenta como
+      # actividad real y evita que vuelva a desactivarse. No afecta a nada
+      # del pipeline de datos real (eso sigue yendo a bluepulse-data).
+      - name: Keepalive (evita que GitHub desactive el cron a los 60 días)
+        run: |
+          mkdir -p .keepalive
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .keepalive/last_run.txt
+          git config user.name "garmin-sync-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add .keepalive/last_run.txt
+          git diff --staged --quiet || git commit -m "chore: keepalive $(date -u +%Y-%m-%d)"
+          git push
