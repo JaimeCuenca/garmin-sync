@@ -1,10 +1,9 @@
-name: Sync Garmin data
+name: Sincronización Garmin
 
 on:
   schedule:
-    # 05:30 UTC todos los días (ajusta a tu franja horaria si quieres)
-    - cron: "30 5 * * *"
-  workflow_dispatch: {} # permite lanzarlo a mano desde la pestaña Actions
+    - cron: "0 5 * * *"   # una vez al día (05:00 UTC); ajusta si lo tenías a otra hora
+  workflow_dispatch: {}    # botón "Run workflow" manual, y lo que dispara /api/garmin-sync
 
 jobs:
   sync:
@@ -19,10 +18,30 @@ jobs:
       - name: Instalar dependencias
         run: pip install -r requirements.txt
 
-      - name: Extraer datos de Garmin
+      - name: Ejecutar extracción de Garmin
         env:
           GARMIN_EMAIL: ${{ secrets.GARMIN_EMAIL }}
           GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
           DATA_REPO: ${{ secrets.DATA_REPO }}
           DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
         run: python extract_garmin.py
+
+      # ---------- Keepalive ----------
+      # GitHub desactiva automáticamente cualquier workflow con cron si el
+      # REPO (no el workflow) no tiene actividad real -commits/push- durante
+      # 60 días. Como este repo solo ejecuta un script y escribe en
+      # bluepulse-data (otro repo), a ojos de GitHub nunca tiene actividad
+      # propia y acaba desactivándose aunque corra todos los días. Este
+      # paso hace un commit trivial (fecha/hora de la última ejecución) al
+      # propio repo garmin-sync en cada ejecución, lo que cuenta como
+      # actividad real y evita que vuelva a desactivarse. No afecta a nada
+      # del pipeline de datos real (eso sigue yendo a bluepulse-data).
+      - name: Keepalive (evita que GitHub desactive el cron a los 60 días)
+        run: |
+          mkdir -p .keepalive
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .keepalive/last_run.txt
+          git config user.name "garmin-sync-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add .keepalive/last_run.txt
+          git diff --staged --quiet || git commit -m "chore: keepalive $(date -u +%Y-%m-%d)"
+          git push
