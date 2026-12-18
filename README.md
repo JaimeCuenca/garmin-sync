@@ -12,8 +12,11 @@ GitHub Action. No guarda datos personales: los escribe en el repo privado
    - `DATA_REPO` -> `tu_usuario/bluepulse-data`
    - `DATA_REPO_TOKEN` -> un GitHub Personal Access Token (fine-grained) con
      permiso `contents: write` ÚNICAMENTE sobre el repo `bluepulse-data`
-3. La Action corre sola cada día a las 05:30 UTC. También puedes lanzarla a
-   mano desde la pestaña "Actions" -> "Sync Garmin data" -> "Run workflow".
+3. La Action corre sola 5 veces al día (06, 10, 14, 18 y 22 UTC). También
+   puedes lanzarla a mano desde la pestaña "Actions" -> "Sincronización
+   Garmin" -> "Run workflow", o con el botón de sincronizar de la webapp.
+   El workflow vive en `.github/workflows/garmin_sync.yml` (es el único
+   sitio donde GitHub lo ejecuta).
 
 ## Cómo funciona la sincronización incremental
 

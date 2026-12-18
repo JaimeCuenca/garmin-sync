@@ -2,8 +2,30 @@ name: Sincronización Garmin
 
 on:
   schedule:
-    - cron: "0 5 * * *"   # una vez al día (05:00 UTC); ajusta si lo tenías a otra hora
+    # 5 veces al día (horas UTC): 06, 10, 14, 18, 22 -> en Canarias eso es
+    # 06/10/14/18/22 en invierno (UTC+0) y 07/11/15/19/23 en verano (UTC+1).
+    # Antes era solo una vez al día; con esto el histórico de bienestar y
+    # actividades se queda como mucho unas horas desfasado en vez de un día
+    # entero, sin tener que esperar al sync manual.
+    - cron: "0 6 * * *"
+    - cron: "0 10 * * *"
+    - cron: "0 14 * * *"
+    - cron: "0 18 * * *"
+    - cron: "0 22 * * *"
   workflow_dispatch: {}    # botón "Run workflow" manual, y lo que dispara /api/garmin-sync
+
+# El paso de keepalive hace "git push" a este mismo repo con el GITHUB_TOKEN
+# del Action. Sin este permiso el token es de solo lectura y el push falla
+# con 403, marcando TODAS las ejecuciones como fallidas (aunque los datos sí
+# se hayan escrito en bluepulse-data).
+permissions:
+  contents: write
+
+# Evita que un sync manual (botón de la webapp) y uno programado corran a la
+# vez y se pisen escribiendo last_sync.json o el keepalive.
+concurrency:
+  group: garmin-sync
+  cancel-in-progress: false
 
 jobs:
   sync:
